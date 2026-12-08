@@ -1,0 +1,17 @@
+
+{
+  "name": "ZEYN NOT",
+  "short_name": "ZEYN NOT",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#17121f",
+  "theme_color": "#17121f",
+  "icons": [
+    {
+      "src": "zeyn-logo.png.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
