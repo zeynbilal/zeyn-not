@@ -1,0 +1,246 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZEYN NOT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;font-family:Arial;background:#f1f3f8;color:#222}
+header{background:#292b55;color:white;padding:20px;border-radius:15px;text-align:center}
+main{max-width:900px;margin:20px auto}
+.panel{background:white;padding:18px;border-radius:14px;margin-bottom:16px}
+input,textarea,button{font:inherit;padding:11px;border-radius:8px;border:1px solid #ccc}
+input,textarea{width:100%;margin:6px 0}
+textarea{height:150px;resize:vertical}
+button{background:#34366b;color:white;border:0;margin:4px;cursor:pointer}
+button:hover{opacity:.85}
+#canvas{width:100%;height:300px;border:2px solid #aaa;border-radius:10px;touch-action:none;display:block;background:white}
+.note{background:#f0f1fa;padding:12px;border-radius:10px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.note img{max-width:100%;display:block;margin-top:10px}
+body.dark{background:#171821;color:white}
+body.dark .panel{background:#292b38}
+body.dark .note{background:#3a3b4a}
+body.dark input,body.dark textarea{background:#20212b;color:white;border-color:#555}
+</style>
+</head>
+<body>
+<header>
+<h1>ZEYN NOT</h1>
+<p>Notlarını yaz, çiz ve kaydet!</p>
+</header>
+
+<main>
+<section class="panel">
+<h2>Yeni Not</h2>
+<input id="title" placeholder="Not başlığı">
+<textarea id="content" placeholder="Notunu buraya yaz..."></textarea>
+<button onclick="saveNote()">Notu Kaydet</button>
+<button onclick="downloadPDF()">PDF İndir</button>
+<button onclick="clearForm()">Temizle</button>
+<button onclick="toggleDark()">Karanlık Mod</button>
+</section>
+
+<section class="panel">
+<h2>Resim Çiz</h2>
+<canvas id="canvas"></canvas>
+<br>
+<label>Renk: <input type="color" id="color" value="#000000" style="width:65px"></label>
+<label>Kalınlık: <input type="range" id="size" min="1" max="30" value="4" style="width:120px"></label>
+<button onclick="setEraser(false)">Kalem</button>
+<button onclick="setEraser(true)">Silgi</button>
+<button onclick="clearCanvas()">Çizimi Temizle</button>
+<button onclick="downloadDrawing()">Resmi İndir</button>
+<button onclick="addDrawingToNote()">Çizimi Nota Ekle</button>
+</section>
+
+<section class="panel">
+<h2>Notlarım</h2>
+<input id="search" placeholder="Notlarda ara..." oninput="showNotes()">
+<div id="notes"></div>
+</section>
+</main>
+
+<script>
+let notes=JSON.parse(localStorage.getItem("zeyn_notlar")||"[]");
+
+function saveNote(){
+ const title=document.getElementById("title").value.trim();
+ const content=document.getElementById("content").value.trim();
+ if(!title&&!content){alert("Önce bir şey yaz!");return;}
+ notes.unshift({title,content,date:new Date().toLocaleString("tr-TR")});
+ saveData();
+ clearForm();
+ showNotes();
+}
+
+function saveData(){
+ try{
+  localStorage.setItem("zeyn_notlar",JSON.stringify(notes));
+ }catch(e){
+  alert("Depolama alanı doldu. Bazı eski notları silmen gerekebilir.");
+ }
+}
+
+function showNotes(){
+ const area=document.getElementById("notes");
+ const search=document.getElementById("search").value.toLowerCase();
+ area.innerHTML="";
+ notes.forEach((n,i)=>{
+  if((n.title+" "+n.content).toLowerCase().includes(search)){
+   const div=document.createElement("div");
+   div.className="note";
+   const h=document.createElement("h3");
+   h.textContent=n.title||"Başlıksız";
+   const p=document.createElement("p");
+   p.textContent=n.content;
+   const date=document.createElement("small");
+   date.textContent=n.date||"";
+   div.append(h,p,date);
+   if(n.drawing){
+    const img=document.createElement("img");
+    img.src=n.drawing;
+    div.appendChild(img);
+   }
+   const edit=document.createElement("button");
+   edit.textContent="Düzenle";
+   edit.onclick=()=>editNote(i);
+   const del=document.createElement("button");
+   del.textContent="Sil";
+   del.onclick=()=>deleteNote(i);
+   div.append(edit,del);
+   area.appendChild(div);
+  }
+ });
+}
+
+function editNote(i){
+ const n=notes[i];
+ document.getElementById("title").value=n.title;
+ document.getElementById("content").value=n.content;
+ notes.splice(i,1);
+ saveData();
+ showNotes();
+}
+
+function deleteNote(i){
+ if(confirm("Bu not silinsin mi?")){
+  notes.splice(i,1);
+  saveData();
+  showNotes();
+ }
+}
+
+function clearForm(){
+ document.getElementById("title").value="";
+ document.getElementById("content").value="";
+}
+
+function toggleDark(){
+ document.body.classList.toggle("dark");
+}
+
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+let drawing=false;
+let eraser=false;
+
+function resizeCanvas(){
+ const old=document.createElement("canvas");
+ old.width=canvas.width;
+ old.height=canvas.height;
+ old.getContext("2d").drawImage(canvas,0,0);
+ const rect=canvas.getBoundingClientRect();
+ canvas.width=rect.width*devicePixelRatio;
+ canvas.height=300*devicePixelRatio;
+ ctx.scale(devicePixelRatio,devicePixelRatio);
+ ctx.fillStyle="white";
+ ctx.fillRect(0,0,rect.width,300);
+ if(old.width&&old.height)ctx.drawImage(old,0,0,old.width,old.height,0,0,rect.width,300);
+}
+resizeCanvas();
+window.addEventListener("resize",resizeCanvas);
+
+function position(e){
+ const r=canvas.getBoundingClientRect();
+ return {x:e.clientX-r.left,y:e.clientY-r.top};
+}
+
+canvas.addEventListener("pointerdown",e=>{
+ drawing=true;
+ canvas.setPointerCapture(e.pointerId);
+ const p=position(e);
+ ctx.beginPath();
+ ctx.moveTo(p.x,p.y);
+});
+
+canvas.addEventListener("pointermove",e=>{
+ if(!drawing)return;
+ const p=position(e);
+ ctx.lineWidth=Number(document.getElementById("size").value);
+ ctx.lineCap="round";
+ ctx.lineJoin="round";
+ ctx.strokeStyle=eraser?"white":document.getElementById("color").value;
+ ctx.lineTo(p.x,p.y);
+ ctx.stroke();
+});
+
+function stopDrawing(){drawing=false;ctx.beginPath();}
+canvas.addEventListener("pointerup",stopDrawing);
+canvas.addEventListener("pointercancel",stopDrawing);
+canvas.addEventListener("pointerleave",e=>{if(!e.buttons)stopDrawing();});
+
+function setEraser(value){eraser=value;}
+function clearCanvas(){
+ if(confirm("Çizim tamamen silinsin mi?")){
+  ctx.fillStyle="white";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+ }
+}
+function downloadDrawing(){
+ const link=document.createElement("a");
+ link.download="zeyn-cizim.png";
+ link.href=canvas.toDataURL("image/png");
+ link.click();
+}
+function addDrawingToNote(){
+ const title=document.getElementById("title").value.trim();
+ const content=document.getElementById("content").value.trim();
+ if(!title&&!content){alert("Önce nota başlık veya yazı ekle!");return;}
+ notes.unshift({
+  title,content,
+  drawing:canvas.toDataURL("image/png"),
+  date:new Date().toLocaleString("tr-TR")
+ });
+ saveData();
+ clearForm();
+ showNotes();
+ alert("Çizimin notuna eklendi!");
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function downloadPDF(){
+ const title=document.getElementById("title").value||"Notum";
+ const content=document.getElementById("content").value;
+ if(!content&&!title){alert("Önce not yaz!");return;}
+ const win=window.open("","_blank");
+ if(!win){alert("Açılır pencereye izin vermelisin.");return;}
+ win.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8">
+ <title>${escapeHTML(title)}</title>
+ <style>body{font-family:Arial;padding:35px}h1{border-bottom:2px solid #333;padding-bottom:10px}p{white-space:pre-wrap;line-height:1.6}</style>
+ </head><body><h1>${escapeHTML(title)}</h1><p>${escapeHTML(content)}</p>
+ <script>window.onload=()=>window.print();<\/script>
+ </body></html>`);
+ win.document.close();
+}
+
+showNotes();
+</script>
+</body>
+</html>
